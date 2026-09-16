@@ -1,0 +1,89 @@
+# -*- coding: utf-8 -*-
+"""Runs the whole kit: the core, the result-measurement patterns and the example chain end to end.
+
+    python selftest.py
+
+Nothing here opens a connection, calls the network or depends on an installed tool. If this command
+comes out green on a machine with Python and nothing else, the kit is sound.
+"""
+
+import io
+import os
+import sys
+from contextlib import redirect_stdout
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ROOT)
+
+EXAMPLE = os.path.join(ROOT, 'example', 'chain')
+REGISTRY = os.path.join(ROOT, 'example', 'defect_registry.md')
+
+
+def _silent(function, *args):
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = function(*args)
+    return code, buf.getvalue()
+
+
+def example_end_to_end():
+    """The example chain has to close stage 1 and take in at stage 2, without touching anything.
+
+    This block exists because a self-test that only exercises pure functions does not prove the
+    COMMAND works. It was by running the example that the only real false positive of this kit showed
+    up: the placeholder check rejected an ordinary word inside a legitimate sentence.
+    """
+    from example.gate import build
+    gate = build(EXAMPLE, REGISTRY)
+    cases = []
+
+    folder1 = os.path.join(EXAMPLE, 'CARD-101')
+    code, _ = _silent(gate.close, folder1, 1)
+    cases.append(('stage 1 of the example closes green', code, 0))
+
+    folder2 = os.path.join(EXAMPLE, 'CARD-102')
+    code, _ = _silent(gate.intake, folder2, 2)
+    cases.append(('stage 2 of the example takes in with no contract missing', code, 0))
+
+    # The CARD-102 context has its `Chain:` block broken across two lines on purpose.
+    chain = gate.chain(folder2)
+    cases.append(('the chain broken across two lines is read with all 4 stages', len(chain), 4))
+
+    # Negative control of the command itself: a stage 3 that does not exist cannot "take in" silently.
+    code, _ = _silent(gate.intake, os.path.join(EXAMPLE, 'CARD-103'), 3)
+    cases.append(('(-) the stage 3 intake fails: stage 2 has not delivered yet', code, 1))
+
+    failures = []
+    for name, got, expected in cases:
+        mark = 'ok    ' if got == expected else 'FAILED'
+        print(f'  {mark} {name:<74} (exit {got}, expected {expected})')
+        if got != expected:
+            failures.append(name)
+    print(f'\n  {len(cases) - len(failures)} of {len(cases)} cases passed')
+    return 1 if failures else 0
+
+
+def main():
+    from core import selftest as core_selftest
+    from patterns import selftest as patterns_selftest
+
+    suites = [
+        ('core', core_selftest.main),
+        ('result-measurement patterns', patterns_selftest.main),
+        ('example chain, end to end', example_end_to_end),
+    ]
+    codes = []
+    for name, function in suites:
+        print(f'\n{"=" * 78}\n{name}\n{"=" * 78}')
+        try:
+            codes.append(function() or 0)
+        except Exception as e:                        # noqa: BLE001
+            print(f'  FAILED to run: {e}')
+            codes.append(1)
+    bad = sum(1 for c in codes if c)
+    print(f'\n{"=" * 78}\n{len(codes) - bad} of {len(codes)} suites green')
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
