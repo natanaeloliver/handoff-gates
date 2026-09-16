@@ -91,7 +91,9 @@ on. Read the pattern that matches the medium from step 1:
 - **`patterns/rendered_ui.py`** - the work produces pixels. DOM and canvas probes for space, count
   and error, each against a baseline measured the same way on something already in production. And
   the boundary stated out loud: the probes do not see appearance, so a visual change is not done
-  without a screenshot and a stated verdict on it.
+  without a screenshot and a stated verdict on it. Running these needs a browser the agent can drive
+  (a Chrome DevTools MCP server or equivalent); if the user has none, say so before wiring the
+  pattern, because the checks are unrunnable without one.
 - **`patterns/extracted_text.py`** - the work produces labels over free text. A hand-read sample with
   a measured false positive rate, a third state for absence, and a control for every filter.
 

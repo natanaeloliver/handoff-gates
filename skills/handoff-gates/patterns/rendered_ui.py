@@ -29,6 +29,27 @@ why it does not pretend to measure anything.
 | U4 | runtime errors in the console | an exception swallowed by the component that renders empty |
 | U5 | every planned component was rendered | a card that was designed and never implemented, green everywhere |
 | U6 | what the probes cannot see | six visual defects with everything measuring green |
+
+**How the probes are actually run.** The `PROBE_*` constants are page scripts, not Python. The agent
+needs a browser it can drive: a Chrome DevTools MCP server, or any equivalent automation. The cycle is
+always the same three calls -- reload the page, evaluate the script, take the screenshot -- against
+the tab that is **already logged in**, because a fresh headless browser lands on the login screen and
+measures it instead of the view.
+
+Four operational notes that cost a round each to learn, and none of them is about the thresholds:
+
+- **one browser profile per session.** The default profile is a single instance: a second agent trying
+  to attach simply fails. Only the screenshot is genuinely contended -- measuring through script
+  evaluation, reading the console and emulating a viewport all work in a background window;
+- **scroll the container, not the window.** In a shell layout `window.scrollTo` moves nothing, so a
+  card outside the viewport photographs as empty space. Set `scrollTop` on the nearest ancestor that
+  actually scrolls;
+- **zoom before photographing a small tile.** `documentElement.style.zoom = '3'` makes a defect in a
+  KPI tile visible in the screenshot, and it has to be cleared afterwards or every later measurement
+  is taken at 3x;
+- **measure the reference view the same way, in the same viewport.** Every threshold in this module is
+  relative. Without the baseline there is no telling a defect from how the application has always
+  behaved.
 """
 
 

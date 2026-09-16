@@ -4,6 +4,14 @@
 This is the reference pattern of the whole kit: the gate does not read the transformation code, it
 runs the same expression against the source and against the target and compares what comes back.
 
+**The two sides may live in different engines, and that is the sharpest form of the idea.** When the
+source system is one database and the warehouse is another, the only thing that proves the pipeline
+preserved the number is the same expression executed on both and the two results compared -- not a
+unit test over the transformation, which can only be as right as the assumption it encodes. Every
+`sql_*` here returns text on purpose: run it on whichever side you are measuring, with whichever
+client that side needs, and hand both rows to the matching `read_*`. `read_grain` already takes the
+source measurement as its second argument for exactly this.
+
 **The shape, and why it is like this.** Every check is a pair of pure functions: `sql_*` builds the
 query, `read_*` interprets the row that comes back. The split is not cosmetic -- it is what lets the
 self-test exercise both **with no database at all**, feeding `read_*` synthetic results. Without it
