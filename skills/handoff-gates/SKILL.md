@@ -50,6 +50,10 @@ next to the scripts that will call it. Then run `python core/selftest.py` from t
 of `core/` and confirm it is green **in the target repository**. That run is the first gate of the
 installation: if it is red there, stop and fix the placement before writing anything else.
 
+Copy the `patterns/` module your validators will import as well, and only that one: a flow producing
+pixels does not need `tabular.py`. `core/` resolves its own imports from the directory above it, so
+both packages sit side by side wherever you put them.
+
 ## Step 3. Write the chain
 
 Copy `example/chain.py` and replace `NAMES` and `ARTIFACTS` with the answers from step 1. Nothing
@@ -64,7 +68,12 @@ Rules the core enforces, so you may as well follow them first time:
   inferred. It is charged at the close of the stage that writes it, because no later stage would ask
   for it;
 - an artifact edited in place by several stages lists all of them in `writes`. Assigning it to one
-  stage is what licenses every stage to make its own copy.
+  stage is what licenses every stage to make its own copy;
+- an artifact that is a **fixed-shape record** rather than prose (a few declared numbers, a small
+  JSON) gets its own `min_bytes`. The general floor of 400 bytes exists for prose, where size is the
+  only cheap measure of "has content"; charged against a complete record it is a false positive, and
+  it makes the agent pad the file to pass the gate. Measured twice, in two different flows: a
+  complete record of 380 bytes and a hand-read sample of 341.
 
 Run `python chain.py` to have the contract check itself before any real work item exists. Then
 generate the prose table with `python chain.py --table` and paste it into the method document. **Never
