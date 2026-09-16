@@ -64,7 +64,7 @@ def check_folder(folder, out=print):
     if not without_proof:
         out('  [ok] every field pending extraction has a measured number or a declared reason')
         return 0
-    out(f'  ERROR {len(without_proof)} field(s) pending extraction with no measured number and no '
+    out(f'  [FC1] ERROR {len(without_proof)} field(s) pending extraction with no measured number and no '
         f'declaration that the source does not answer: {", ".join(without_proof[:5])}')
     out('        query the source over the connection extraction will use and write the number, or '
         'declare why it does not answer')

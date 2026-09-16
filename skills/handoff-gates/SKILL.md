@@ -1,0 +1,152 @@
+---
+name: handoff-gates
+description: Builds a staged workflow with executable quality gates at every handoff - a written contract between stages, one gate command per boundary that exits non-zero, a defect registry, and validators that measure the RESULT of the work (query against query, screenshot and DOM probes, hand-read samples) rather than only the code. Use when the user wants quality gates, stage gates, a validation system, a review pipeline, or when work keeps breaking at the handoff between stages, phases or agents.
+---
+
+# handoff-gates
+
+Build, inside the user's repository, a staged workflow whose boundaries are enforced by a command
+that exits non-zero.
+
+You are not writing a checklist. The whole point of this skill is that checklists do not hold:
+measured in the system this kit came from, out of the 11 times a validation stage handed work back to
+the previous stage, **6 had a written, in-force gate item** and passed anyway. A box costs nothing to
+tick. A command that exits 1 cannot be ticked.
+
+## What you are building
+
+| Layer | Who writes it | What it is |
+|---|---|---|
+| `core/` | **copied, never authored** | contract, gate, folder checks, defect registry, session close |
+| the domain | you, from the interview | the chain (`chain.py`), the gate wiring (`gate.py`), the validators |
+| the registry | starts empty | one row per boundary defect, each with a measured number |
+
+The core is generic and already tested (`python core/selftest.py`, 60 cases, 23 negative controls).
+Do not rewrite it, do not "improve" it, do not translate it. Copy it. Everything specific to the
+user's flow lives in the domain layer, which is small.
+
+## Step 1. Interview the flow
+
+Do not start writing files. Get these answers first, and if the user cannot answer one, that is the
+finding, not a blocker to route around.
+
+1. **What are the stages?** Names and order. Three to six is typical. If there is only one, there is
+   no handoff and this skill is the wrong tool.
+2. **What crosses each boundary?** For every artifact: the file, which stage writes it, which stages
+   consume it, and **what happens if it is missing**. The last one is mandatory: an artifact with no
+   stated cost is a rule nobody will run. Ask for the real incident, not a hypothetical.
+3. **What does the work produce at the end of each stage?** Numbers in tables, pixels in a browser,
+   labels over text, an API response, a file. This picks the pattern in step 4.
+4. **What has actually gone wrong at a handoff?** With numbers, if they have them. These are the
+   first rows of the defect registry and the justification for the first validators.
+5. **One folder per stage, or one folder per item travelling through all stages?** Both are
+   legitimate and the core serves both; the second needs `mark_per_stage=True`, otherwise the close
+   of stage 1 answers for every later stage and every boundary after it passes for free.
+
+## Step 2. Copy the core
+
+Copy this skill's `core/` directory into the user's repository, unchanged. A sensible location is
+next to the scripts that will call it. Then run `python core/selftest.py` from the parent directory
+of `core/` and confirm it is green **in the target repository**. That run is the first gate of the
+installation: if it is red there, stop and fix the placement before writing anything else.
+
+## Step 3. Write the chain
+
+Copy `example/chain.py` and replace `NAMES` and `ARTIFACTS` with the answers from step 1. Nothing
+else in that file changes.
+
+Rules the core enforces, so you may as well follow them first time:
+
+- every artifact needs `if_missing` filled in;
+- an artifact nobody consumes is work thrown away; an artifact nobody writes is the hole the next
+  stage pays for. The core reports both;
+- an artifact a stage owes **to itself** is legitimate but must be `self_delivered=True`, never
+  inferred. It is charged at the close of the stage that writes it, because no later stage would ask
+  for it;
+- an artifact edited in place by several stages lists all of them in `writes`. Assigning it to one
+  stage is what licenses every stage to make its own copy.
+
+Run `python chain.py` to have the contract check itself before any real work item exists. Then
+generate the prose table with `python chain.py --table` and paste it into the method document. **Never
+hand-write that table.** When the list lived in two places, they diverged in three spots within one
+chain.
+
+## Step 4. Wire the validators that measure the result
+
+This is the step that separates this system from "write more tests", and it is the one to spend time
+on. Read the pattern that matches the medium from step 1:
+
+- **`patterns/tabular.py`** - the work produces numbers in tables. Run the same expression against
+  the source and against the target and compare what comes back: the sum, the key count on the pair,
+  the domain in both directions. Reading the transformation code proves nothing.
+- **`patterns/rendered_ui.py`** - the work produces pixels. DOM and canvas probes for space, count
+  and error, each against a baseline measured the same way on something already in production. And
+  the boundary stated out loud: the probes do not see appearance, so a visual change is not done
+  without a screenshot and a stated verdict on it.
+- **`patterns/extracted_text.py`** - the work produces labels over free text. A hand-read sample with
+  a measured false positive rate, a third state for absence, and a control for every filter.
+
+Wire them into `extras` in your `gate.py`, as `example/gate.py` does. The core already defines the
+two moments; the domain only says what to measure.
+
+Two rules that are not obvious and cost real time when you get them wrong:
+
+- **at intake, what sits in the folder of whoever delivered is informational; it blocks at the close
+  of whoever can fix it.** A gate that blocks someone with no way to fix the problem gets worked
+  around, and a gate that gets worked around is worse than no gate;
+- **do not invent thresholds.** Every threshold in the patterns replaces one that passed with the
+  defect present, and carries the number that proved the old one was loose. If the user has no
+  measured defect for a check yet, that check does not exist yet. The registry starts empty and the
+  first defect creates the first validator.
+
+## Step 5. Every check ships with two cases
+
+A new check enters with a **known-bad** case (the real defect that made it exist) and a **negative
+control** marked `(-)` (the similar, legitimate case). Both, or neither.
+
+This is not diligence. On the first run of the original validators against real data, **half the
+corrections were false positives**, not false negatives -- and a false positive is the more expensive
+of the two, because it makes the agent undo what was right. A validator with no negative control
+trains the user to ignore it, and an ignored validator is a checkbox with different syntax.
+
+Copy the runner from `core/selftest.py` or `patterns/selftest.py`. It has no dependencies.
+
+## Step 6. Start the registry, and verify
+
+Copy `example/defect_registry.md`, delete the example rows, keep the four states and the format. Then
+put in the defects from question 4 of the interview, each with its measured number. A defect with no
+number does not get in: without it there is no telling whether it came back.
+
+Verify the installation, in this order, and report what each one returned:
+
+1. `python core/selftest.py` - green in the target repository;
+2. `python <domain>/selftest.py` - your new checks, with both cases each;
+3. `python chain.py` - the contract checks itself;
+4. the gate against a **real** work item, at intake and at close;
+5. break one thing on purpose - delete a contract artifact - and confirm the gate exits 1 and names
+   the rule that caught it.
+
+Step 5 is the one people skip and the one that matters: a gate nobody has seen fail is a gate nobody
+knows is wired.
+
+## What not to do
+
+- do not write a checklist, a markdown "definition of done", or a gate the agent has to remember to
+  run. Three to five commands per boundary is the same defect one level up: one boundary, one
+  command, one exit code;
+- do not let the gate write a green verdict the work has not earned. The close declaration is
+  **written by the command**, only when everything is green. While it was a manual line, a stage
+  could be declared finished without any gate having run;
+- do not build a checking layer bigger than the flow it checks. The core is ~1,200 lines and the
+  domain layer of the reference chain is under 500. If your domain layer is larger than that, you are
+  probably encoding preferences instead of measured defects;
+- do not translate or restructure the core to match the user's house style. It is the one part that
+  stays identical across installations, which is what makes it maintainable.
+
+## Where the rest is
+
+- `example/` - a four-stage chain that runs: `python example/gate.py CARD-101 --stage 1` and the
+  three other commands, with the exit code each one must return in `example/README.md`;
+- `patterns/` - the three media, with the measured defect behind every threshold;
+- `../../DEVELOPMENT.md` - the order the pieces were built in and what each one cost. Read it when
+  the question is *why is it like this*, not *how do I use it*.

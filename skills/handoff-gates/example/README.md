@@ -1,0 +1,69 @@
+# The example chain
+
+A working chain of two cards, so the boundary command has something to run against. It is not an
+illustration: `selftest.py` exercises it, and it was by running this example that the only real false
+positive of the kit showed up (the placeholder check rejecting an ordinary word inside a legitimate
+sentence).
+
+```
+CARD-101 (analysis)  ->  CARD-102 (extraction/model)  ->  CARD-103 (validation)  ->  CARD-104 (visualization)
+```
+
+Only the first two exist on disk. The last two appear in the chain declaration and have no folder, on
+purpose: that is what lets the negative control "stage 3 cannot take in, because stage 2 has not
+delivered" be exercised.
+
+## What to run
+
+Both paths come from environment variables, so the kit does not assume where the cards live:
+
+```bash
+export HANDOFF_GATES_ROOT=example/chain
+export HANDOFF_GATES_REGISTRY=example/defect_registry.md
+```
+
+| Command | Must return |
+|---|---|
+| `python example/gate.py CARD-101 --stage 1` | **0**. Stage 1 delivered its five artifacts, the defect registry has nothing `open` sourced at stage 1, both queries have a valid header, every field pending extraction carries proof, and stage 2 could take in |
+| `python example/gate.py CARD-102 --stage 2 --intake` | **0**. Stage 1 delivered **and declared its close**, and the four contracts stage 2 consumes are in the folder of whoever writes them |
+| `python example/gate.py CARD-102 --stage 2` | **1**. Stage 2 has delivered nothing yet: the dictionary, the plan and the model declaration are missing |
+| `python example/gate.py CARD-103 --stage 3 --intake` | **1**. The folder does not exist, the chain is not read and the stage 2 contract is nowhere |
+
+## What each piece of the example demonstrates
+
+| Piece | What it is there to show |
+|---|---|
+| `CARD-101/CONTEXT.md` | the four-field header, the `Closed:` declaration written by the command, and an open box under "Next steps" that does **not** block |
+| `CARD-101/fields_and_sources.md` | the filter field section, required because of a measured defect; and the **two accepted proofs** for a field not yet extracted (a number measured in the source, or a declared reason the source does not answer) |
+| `CARD-101/tracks.md` | self-delivery: the artifact a stage owes to itself, with every track declared done **with evidence** |
+| `CARD-101/decisions_and_questions.md` | a discard with the number that decided it, which is what closes the subject for the next card |
+| `CARD-101/queries/*.sql` | the accumulating header with `source[N]` and `measured[N]`, and a `case` whose labels match the declared `bands` |
+| `CARD-102/CONTEXT.md` | the `Chain:` block **broken across two lines**, the blind spot that silently switched off the check that ends a stage |
+| `defect_registry.md` | the four states, with an `open` sourced at stage 2 (which blocks the close of stage 2), a `deferred` with a reason, an owner and a deadline (warns, does not block, and blocks again once the date passes), a `fixed` that is only listed, and the history of the ones that became checks. The format's example row sits inside a code block, which the parser ignores on purpose |
+
+## How to break it on purpose, to watch the gate fail
+
+Each change below makes the command exit 1, and the message says which rule caught it:
+
+1. delete `CARD-101/tracks.md` -> `P1`, with the contract's "if missing" printed alongside;
+2. empty `CARD-101/decisions_and_questions.md` down to under 400 bytes -> `P1`, a header is not a delivery;
+3. remove the `## Filter fields` line from `fields_and_sources.md` -> `P3`;
+4. add a `-- source[2]` and a `-- measured[2]` with a different value to query I1, without writing
+   `change[2]` -> `C4`. It is the central check of the accumulating header, and it needs two
+   measurements to have anything to compare;
+5. add `when age < 40 then '31 to 40'` to query I2 -> `Q3`, a label outside the declared bands;
+6. change the state of `DEF-001` to `open` -> the intake of stage 2 starts blocking;
+7. delete the `Closed:` line from `CARD-101/CONTEXT.md` -> the intake of stage 2 fails, even with
+   every artifact in place;
+8. remove `a domain of 9 values, 100% populated in the source` from the `branch_code` row in
+   `fields_and_sources.md` -> the close of stage 1 fails: a field pending extraction with no measured
+   number and no declared reason is indistinguishable from a guess (`FC1`);
+9. remove the `review by ...` from the remedy of `DEF-011`, or replace the date with one already
+   past -> `deferred WITH NO DEADLINE` comes back at every boundary sourced at stage 3. Deferring is
+   a decision with an expiry, not an archive;
+10. copy the `DEF-002` row changing only the defect text, keeping the ID -> **every** boundary starts
+    failing, including the intake of stage 1: an ambiguous ID makes every citation from outside the
+    file point at two defects.
+
+The seventh is the one that tends to surprise, and the most important: an artifact in place proves a
+file exists, not that the stage finished.

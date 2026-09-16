@@ -1,0 +1,7 @@
+{
+  "name": "handoff-gates",
+  "version": "0.1.0",
+  "description": "Executable quality gates at the handoff between stages: a written contract per boundary, one gate command that exits non-zero, a defect registry, and validators that measure the result of the work rather than only the code",
+  "license": "MIT",
+  "homepage": "https://github.com/natanaeloliver/handoff-gates"
+}
