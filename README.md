@@ -40,10 +40,19 @@ Only Python, no dependencies:
 
 ```bash
 cd skills/handoff-gates
-python selftest.py            # core + patterns + the example chain: 146 cases
+python selftest.py            # core + patterns + diagram + the example chain: 169 cases
 python core/selftest.py       # the core alone: 79 cases, 29 negative controls
 python patterns/selftest.py   # the result-measurement patterns: 59 cases, 24 negative controls
+python diagram/selftest.py    # the process diagram validator: 23 cases, 7 negative controls
 python example/chain.py --table   # the contract table, generated
+```
+
+The stage chain can also be drawn from the same contract, through a validator that exits non-zero on
+modelling errors (the PNG step needs a Chromium-based browser already installed):
+
+```bash
+python example/chain.py --diagram chain-v1.json
+python diagram/bpmn.py chain-v1.json [--png]
 ```
 
 And the boundary command itself, against the example chain:
@@ -107,8 +116,9 @@ skills/handoff-gates/
   SKILL.md        what the agent follows to build the system in your repository
   core/           copied unchanged into the target repo; never authored per project
   patterns/       result measurement by medium: tabular, rendered UI, extracted text
+  diagram/        process diagrams from a JSON spec: validator, layout, SVG/PNG, transcript recipe
   example/        a four-stage chain that runs, plus its own gate command
-  selftest.py     the three suites; green here means the kit is sound
+  selftest.py     the four suites; green here means the kit is sound
 DEVELOPMENT.md    the order the pieces were built in, and what each one cost
 ```
 

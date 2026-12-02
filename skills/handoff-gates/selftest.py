@@ -91,10 +91,12 @@ def change_test_cases():
 def main():
     from core import selftest as core_selftest
     from patterns import selftest as patterns_selftest
+    from diagram import selftest as diagram_selftest
 
     suites = [
         ('core', core_selftest.main),
         ('result-measurement patterns', patterns_selftest.main),
+        ('process diagram validator', diagram_selftest.main),
         ('example chain, end to end', example_end_to_end),
     ]
     codes = []

@@ -1,0 +1,48 @@
+{
+  "_about": "Fictitious process. Keys starting with _ are comments and are ignored.",
+  "title": "Equipment request",
+  "subtitle": "Fictitious example of the spec",
+  "pool": "Equipment request",
+  "version": "1",
+  "date": "2026-12-01",
+  "lanes": [
+    {"id": "req", "name": "Requester"},
+    {"id": "mgr", "name": "Team lead"},
+    {"id": "ops", "name": "IT operations"}
+  ],
+  "elements": [
+    {"id": "S01", "type": "start", "label": "Need identified", "lane": "req"},
+    {"id": "T01", "type": "user_task", "label": "File the request", "detail": "item and justification", "lane": "req"},
+    {"id": "LI01", "type": "link_in", "lane": "mgr", "target": "T02"},
+    {"id": "T02", "type": "user_task", "label": "Review the request", "config": "within 3 working days", "lane": "mgr"},
+    {"id": "GX01", "type": "exclusive_gateway", "label": "Justification enough?", "lane": "mgr"},
+    {"id": "T03", "type": "user_task", "label": "Add the missing detail", "lane": "req"},
+    {"id": "LO01", "type": "link_out", "lane": "req", "target": "T02"},
+    {"id": "TM01", "type": "timer", "label": "Wait for the weekly order", "config": "every Monday", "lane": "ops"},
+    {"id": "T04", "type": "service_task", "label": "Place the order", "state": "confirm", "lane": "ops"},
+    {"id": "M01", "type": "message", "label": "Delivery notice to the requester", "state": "pending", "lane": "ops"},
+    {"id": "E01", "type": "end", "label": "Equipment delivered", "lane": "ops"},
+    {"id": "DS01", "type": "data_store", "label": "Request log"}
+  ],
+  "flows": [
+    {"from": "S01", "to": "T01"},
+    {"from": "T01", "to": "T02"},
+    {"from": "LI01", "to": "T02"},
+    {"from": "T02", "to": "GX01"},
+    {"from": "GX01", "to": "TM01", "label": "yes"},
+    {"from": "GX01", "to": "T03", "label": "missing detail", "default": true},
+    {"from": "T03", "to": "LO01"},
+    {"from": "TM01", "to": "T04"},
+    {"from": "T04", "to": "M01", "state": "pending"},
+    {"from": "M01", "to": "E01"}
+  ],
+  "associations": [{"from": "T01", "to": "DS01"}],
+  "notes": [
+    {"title": "Open points", "items": [
+      {"text": "The automatic delivery notice does not exist yet.", "state": "pending"},
+      {"text": "Whether ordering is done by a system or by a person in operations.", "state": "confirm"},
+      {"text": "The weekly order runs on Mondays; the time lives in the scheduler.", "state": "config"}
+    ]}
+  ],
+  "changelog": [{"version": "1", "date": "2026-12-01", "change": "First version."}]
+}

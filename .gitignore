@@ -1,2 +1,4 @@
 __pycache__/
 *.pyc
+skills/handoff-gates/diagram/example/*.svg
+skills/handoff-gates/diagram/example/*.png

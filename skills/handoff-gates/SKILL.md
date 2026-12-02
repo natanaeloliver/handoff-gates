@@ -43,6 +43,12 @@ finding, not a blocker to route around.
    legitimate and the core serves both; the second needs `mark_per_stage=True`, otherwise the close
    of stage 1 answers for every later stage and every boundary after it passes for free.
 
+When the flow comes from a conversation, a meeting or a transcript rather than from someone who can
+answer these questions directly, model it first as a process spec and run it through
+`diagram/bpmn.py` (the recipe is in `diagram/README.md`): every "if" becomes a gateway with a default
+path, and every exit nobody mentioned goes in as `pending` instead of being invented or dropped. The
+validator exits 1 on the modelling holes a talk usually leaves.
+
 ## Step 2. Copy the core
 
 Copy this skill's `core/` directory into the user's repository, unchanged. A sensible location is
@@ -79,6 +85,11 @@ Run `python chain.py` to have the contract check itself before any real work ite
 generate the prose table with `python chain.py --table` and paste it into the method document. **Never
 hand-write that table.** When the list lived in two places, they diverged in three spots within one
 chain.
+
+If the user wants a picture of the chain, derive it the same way: `python chain.py --diagram
+chain-v1.json` writes a diagram spec from the contract, and `python diagram/bpmn.py chain-v1.json`
+validates it and draws the SVG (`--png` for a 300 dpi PNG, which needs a Chromium-based browser on
+the machine). Copy `diagram/` only if this is wanted; it is standard library only.
 
 ## Step 4. Wire the validators that measure the result
 
