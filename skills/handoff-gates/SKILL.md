@@ -21,7 +21,7 @@ tick. A command that exits 1 cannot be ticked.
 | the domain | you, from the interview | the chain (`chain.py`), the gate wiring (`gate.py`), the validators |
 | the registry | starts empty | one row per boundary defect, each with a measured number |
 
-The core is generic and already tested (`python core/selftest.py`, 73 cases, 27 negative controls).
+The core is generic and already tested (`python core/selftest.py`, 79 cases, 29 negative controls).
 Do not rewrite it, do not "improve" it, do not translate it. Copy it. Everything specific to the
 user's flow lives in the domain layer, which is small.
 
@@ -172,6 +172,11 @@ inverted or the data tampered with, and watch it report `FAILED`, before trustin
 Copy `example/defect_registry.md`, delete the example rows, keep the four states and the format. Then
 put in the defects from question 4 of the interview, each with its measured number. A defect with no
 number does not get in: without it there is no telling whether it came back.
+
+IDs are minted as "highest + 1", so two sessions on the same checkout can mint the same one. The gate
+already fails every boundary while an ID is duplicated; also wire `python core/registry.py
+<registry.md>` where it runs without anyone remembering it (a pre-commit hook, the session close, CI).
+The tie-break and the renumbering log are described in the example registry.
 
 Verify the installation, in this order, and report what each one returned:
 

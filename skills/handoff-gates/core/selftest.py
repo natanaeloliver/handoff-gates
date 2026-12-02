@@ -474,6 +474,55 @@ def _r14():
     return _with_registry(text)
 
 
+@case('(-) the same ID repeated inside a ~~~ block does not collide', 0)
+def _r15():
+    text = (REGISTRY.replace('| open |', '| fixed |')
+            + '| DEF-021 | 2 | 3 | one defect | 1 case | fixed | x |\n'
+            + '\n~~~\n| DEF-021 | 2 | 3 | format example | n | open | |\n~~~\n')
+    return _with_registry(text)
+
+
+@case('a ``` line inside a ~~~ block does not close it: the real collision after it is caught', 1)
+def _r16():
+    text = (REGISTRY.replace('| open |', '| fixed |')
+            + '\n~~~\n```\n| DEF-021 | 2 | 3 | format example | n | open | |\n~~~\n'
+            + DUPLICATE)
+    return _with_registry(text)
+
+
+@case('the collision names the line of each row', 0)
+def _r17():
+    defects, _ = registry.read_text(REGISTRY + DUPLICATE)
+    lines = [d.line for d in defects if d.ident == 'DEF-021']
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        registry.report_duplicates(defects)
+    return 0 if lines == [8, 9] and 'line 8' in buf.getvalue() and 'line 9' in buf.getvalue() else 1
+
+
+@case('the standalone ID check exits 1 on a collision (pre-commit, CI)', 1)
+def _r18():
+    def body(base):
+        p = os.path.join(base, 'reg.md')
+        write(p, REGISTRY + DUPLICATE)
+        return silent(registry.main, [p])
+    return _with_folder(body)
+
+
+@case('(-) the standalone ID check passes a registry with unique IDs', 0)
+def _r19():
+    def body(base):
+        p = os.path.join(base, 'reg.md')
+        write(p, REGISTRY)
+        return silent(registry.main, [p])
+    return _with_folder(body)
+
+
+@case('the standalone ID check aborts on a missing registry instead of passing it as clean', 2)
+def _r20():
+    return _with_folder(lambda base: silent(registry.main, [os.path.join(base, 'nope.md')]))
+
+
 # ------------------------------------------------------------------ assertions for one change
 
 def _check():

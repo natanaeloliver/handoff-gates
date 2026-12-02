@@ -44,6 +44,24 @@ The row above is inside a code block **on purpose**: the parser ignores code blo
 negative control exists because documenting the format once injected a real defect into the registry,
 which then blocked an entire stage.
 
+## When an ID is minted twice
+
+IDs come from "highest + 1", so two sessions writing to the same checkout at the same time read the
+same highest and mint the same number for different defects. There is no merge conflict to warn
+anyone: it is one file on one disk. The gate fails **every** boundary while two rows share an ID,
+whatever their state or source, and `python core/registry.py <this file>` runs the same check alone,
+for a pre-commit hook or CI. Fenced blocks (backticks or tildes) are skipped, so documenting the format
+never collides.
+
+Resolving it:
+
+1. the ID stays with the row that **code cites** (a check message, a self-test case, a docstring):
+   renumbering that side changes what runs, renumbering the other only rewrites prose. If both or
+   neither are cited, the one minted first keeps it;
+2. renumber only after the sessions that wrote both rows are closed. Fixing citations in the files of
+   a live session is writing over someone who is still writing;
+3. record it below, so whoever finds the old citation can reconcile it.
+
 ## Active defects
 
 | ID | Source | Found by | Defect | Measured number | State | Remedy |
@@ -67,3 +85,12 @@ They left the active table because there is a command that exits non-zero when t
 | DEF-008 | 1 | the filters the business asked for never entered the field contract | 10 missing filters, found two stages later | `P3` -- a field contract with no filter section fails stage 1 |
 | DEF-009 | 1 | the three analysis tracks were not run, and no command charged for them | two occurrences in 5 days, with the method already written between them | `P1`/`P3` over the self-delivery of tracks, with self-waiving as the known-bad case |
 | DEF-010 | 2 | a contract promised by the prose and enforced by no code at all | 1 copy in the whole repository, in the folder of whoever should have received it | the single source of the contract: the prose is generated from the same structure the gate derives from |
+
+## Renumbered IDs
+
+Four columns on purpose: the parser only reads rows with six or more, so this log is never mistaken
+for a defect.
+
+| Minted twice | On | Kept by | The other became |
+|---|---|---|---|
+| DEF-007 | 2026-08-20 | the source 2 row, cited by the `D7` check | DEF-011 |

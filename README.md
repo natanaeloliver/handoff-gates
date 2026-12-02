@@ -40,8 +40,8 @@ Only Python, no dependencies:
 
 ```bash
 cd skills/handoff-gates
-python selftest.py            # core + patterns + the example chain: 140 cases
-python core/selftest.py       # the core alone: 73 cases, 27 negative controls
+python selftest.py            # core + patterns + the example chain: 146 cases
+python core/selftest.py       # the core alone: 79 cases, 29 negative controls
 python patterns/selftest.py   # the result-measurement patterns: 59 cases, 24 negative controls
 python example/chain.py --table   # the contract table, generated
 ```
