@@ -17,11 +17,11 @@ tick. A command that exits 1 cannot be ticked.
 
 | Layer | Who writes it | What it is |
 |---|---|---|
-| `core/` | **copied, never authored** | contract, gate, folder checks, defect registry, session close |
+| `core/` | **copied, never authored** | contract, gate, folder checks, defect registry, session close, assertions for one change |
 | the domain | you, from the interview | the chain (`chain.py`), the gate wiring (`gate.py`), the validators |
 | the registry | starts empty | one row per boundary defect, each with a measured number |
 
-The core is generic and already tested (`python core/selftest.py`, 60 cases, 23 negative controls).
+The core is generic and already tested (`python core/selftest.py`, 73 cases, 27 negative controls).
 Do not rewrite it, do not "improve" it, do not translate it. Copy it. Everything specific to the
 user's flow lives in the domain layer, which is small.
 
@@ -110,6 +110,48 @@ Two rules that are not obvious and cost real time when you get them wrong:
   measured defect for a check yet, that check does not exist yet. The registry starts empty and the
   first defect creates the first validator.
 
+### A test written for one change
+
+When a stage changes a rule (a mapping, a filter, a formula), it ships a read-only test for that
+change, built on `core/assertions.py` (`example/change_test.py` is the worked case). Two-state tests
+hide the worst outcome: a filter that matched nothing, and an assertion that "no row is wrong" passing
+because there were no rows. The rules the module enforces:
+
+- **three states per concrete case.** Matched and right is `OK`, matched and wrong is `FAILED`,
+  matched nothing is `FAILED` for a required case and `SKIPPED` for one that may not exist yet. Never
+  `OK`;
+- **assertion zero is "the universe is not empty"**, and when it fails the test stops there. A run
+  that never asserts its universe fails the verdict;
+- **pre-flight before any read.** Every file the test opens must exist and be non-empty, or it aborts
+  with exit 2 naming the file. Includes, imports and even opening a database (which creates an empty
+  file on a wrong path) fail silently or far from the cause;
+- **a known exception is `PENDING` with an exact number and a reason.** It passes only while the
+  measured count equals the declared one; if it moves either way it is `FAILED`, because either a new
+  case appeared or someone fixed it and the declaration went stale. No reason, no exception;
+- **the test prints its impact**: `before -> after | rows | value`, which is what the decision maker
+  reads and what shows side effects no assertion covered;
+- **one verdict line and an exit code.** `TEST PASSED` or `TEST FAILED (n)`, non-zero on any
+  `FAILED`, so the gate stops without anyone reading the log. `SKIPPED` and `PENDING` do not fail but
+  stay visible;
+- **"no reference exists" is a deliverable, declared per item.** Each validated item names what it was
+  checked against, or carries `no reference: <reason>`. An item with neither fails.
+
+Order the tests by what they prove. First, a **value baseline against the primary source**, on a
+closed and fixed period, over the same universe as the reference query, with a declared tolerance:
+it is the only level that tests the rule itself. Second, any column that still repeats the rule by
+hand, compared against the central implementation. Third, shape: unique grain, components adding up
+to the total, consistency between tables. A table can pass every shape test with the wrong rule.
+
+In SQL, a count that must always return a row is `count(*)` or `coalesce(sum(...), 0)` over the whole
+table: `sum` over zero rows is null, and the `if` that reads it passes on exactly the path that should
+fail. A baseline written as "passes when it returns no rows" uses a `left join` from the reference and
+flags `target is null`; an inner join would return nothing when the period vanished, and pass.
+
+Not every test needs this. A unit test of a pure function with fixed input in the test itself cannot
+have an empty universe, and a value that is recomputed on every load with no history cannot hold a
+fixed baseline: test its shape and date the published number instead. An exact-number exception does
+not fit a count that moves by nature; use a monitor with a ceiling there.
+
 ## Step 5. Every check ships with two cases
 
 A new check enters with a **known-bad** case (the real defect that made it exist) and a **negative
@@ -121,6 +163,9 @@ of the two, because it makes the agent undo what was right. A validator with no 
 trains the user to ignore it, and an ignored validator is a checkbox with different syntax.
 
 Copy the runner from `core/selftest.py` or `patterns/selftest.py`. It has no dependencies.
+
+A check that has never failed proves nothing. When you write one, run it once with the condition
+inverted or the data tampered with, and watch it report `FAILED`, before trusting its green.
 
 ## Step 6. Start the registry, and verify
 

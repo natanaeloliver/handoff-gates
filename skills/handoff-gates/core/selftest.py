@@ -26,7 +26,7 @@ from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core import close, gate, gate_folder, registry                      # noqa: E402
+from core import assertions, close, gate, gate_folder, registry          # noqa: E402
 from core.contract import Artifact, Contract                             # noqa: E402
 
 
@@ -472,6 +472,103 @@ def _r14():
             + '| DEF-021 | 2 | 3 | one defect | 1 case | fixed | x |\n'
             + '\n```\n| DEF-021 | 2 | 3 | format example | n | open | |\n```\n')
     return _with_registry(text)
+
+
+# ------------------------------------------------------------------ assertions for one change
+
+def _check():
+    return assertions.Check(out=lambda *a, **k: None)
+
+
+@case('a case whose filter matched nothing is FAILED, never OK', 1)
+def _a1():
+    t = _check()
+    return 1 if t.case('x', [], 'account') == assertions.FAILED else 0
+
+
+@case('(-) an optional case that matched nothing is SKIPPED and does not fail the verdict', 0)
+def _a2():
+    t = _check()
+    t.universe('u', 3)
+    skipped = t.case('x', [], 'account', required=False) == assertions.SKIPPED
+    return 0 if skipped and t.verdict() == 0 else 1
+
+
+@case('an empty universe fails, and "none wrong" over 0 rows fails with it', 1)
+def _a3():
+    t = _check()
+    t.universe('u', 0)
+    t.none('n', [], 0)
+    return 1 if t.failures() == 2 else 0
+
+
+@case('a run that never asserted its universe fails the verdict', 1)
+def _a4():
+    t = _check()
+    t.case('x', ['a'], 'a')
+    return t.verdict()
+
+
+@case('a known exception whose number moved is FAILED, in either direction', 1)
+def _a5():
+    t = _check()
+    up = t.pending('p', 3, 2, 'decision open')
+    down = t.pending('p', 1, 2, 'decision open')
+    return 1 if up == down == assertions.FAILED else 0
+
+
+@case('a known exception with no reason is FAILED', 1)
+def _a6():
+    return 1 if _check().pending('p', 2, 2, ' ') == assertions.FAILED else 0
+
+
+@case('(-) a known exception at exactly the declared number is PENDING and does not fail', 0)
+def _a7():
+    t = _check()
+    t.universe('u', 7)
+    pending = t.pending('p', 2, 2, 'decision open') == assertions.PENDING
+    return 0 if pending and t.verdict() == 0 else 1
+
+
+@case('an item with no reference and no declared absence fails', 1)
+def _a8():
+    return 1 if _check().reference('R20', '') == assertions.FAILED else 0
+
+
+@case('`no reference:` with no reason fails', 1)
+def _a9():
+    return 1 if _check().reference('R20', 'No reference:  ') == assertions.FAILED else 0
+
+
+@case('(-) a declared absence with a reason is a deliverable', 0)
+def _a10():
+    return 0 if _check().reference('R99', 'no reference: not decided yet') == assertions.OK else 1
+
+
+@case('pre-flight names a missing file and an empty one', 1)
+def _a11():
+    def body(base):
+        empty = os.path.join(base, 'empty.db')
+        write(empty, '')
+        missing = assertions.preflight([empty, os.path.join(base, 'nope.db')], out=lambda *a: None)
+        return 1 if len(missing) == 2 else 0
+    return _with_folder(body)
+
+
+@case('(-) pre-flight passes a file that exists and has content', 0)
+def _a12():
+    def body(base):
+        p = os.path.join(base, 'data.db')
+        write(p, 'x')
+        return 1 if assertions.preflight([p], out=lambda *a: None) else 0
+    return _with_folder(body)
+
+
+@case('the impact table groups before -> after with rows and value', 0)
+def _a13():
+    pairs = _check().impact([('billing', 'account', 45.0), ('billing', 'account', 15.0),
+                             ('other', None, 5.0)])
+    return 0 if pairs == {('billing', 'account'): (2, 60.0), ('other', None): (1, 5.0)} else 1
 
 
 # ------------------------------------------------------------------ the closing loop

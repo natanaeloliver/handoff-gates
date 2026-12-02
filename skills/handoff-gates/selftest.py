@@ -9,7 +9,9 @@ comes out green on a machine with Python and nothing else, the kit is sound.
 
 import io
 import os
+import shutil
 import sys
+import tempfile
 from contextlib import redirect_stdout
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -53,6 +55,8 @@ def example_end_to_end():
     code, _ = _silent(gate.intake, os.path.join(EXAMPLE, 'CARD-103'), 3)
     cases.append(('(-) the stage 3 intake fails: stage 2 has not delivered yet', code, 1))
 
+    cases += change_test_cases()
+
     failures = []
     for name, got, expected in cases:
         mark = 'ok    ' if got == expected else 'FAILED'
@@ -61,6 +65,27 @@ def example_end_to_end():
             failures.append(name)
     print(f'\n  {len(cases) - len(failures)} of {len(cases)} cases passed')
     return 1 if failures else 0
+
+
+def change_test_cases():
+    """The four exits of the one-change test in example/change_test.py, on a throwaway fixture."""
+    from example import change_test
+    base = tempfile.mkdtemp(prefix='hg_change_')
+    db = os.path.join(base, 'tickets.db')
+    quiet = lambda *a, **k: None                      # noqa: E731
+    try:
+        change_test.seed(db)
+        cases = [('(-) the one-change test passes on the intact fixture', change_test.run(db, quiet), 0),
+                 ('a missing file aborts before reading anything',
+                  change_test.run(os.path.join(base, 'nope.db'), quiet), 2)]
+        change_test.seed(db, change_test.ROWS + [('R99', 1.0, 'other')])
+        cases.append(('a known exception that moved from 2 to 3 fails', change_test.run(db, quiet), 1))
+        change_test.seed(db, [])
+        cases.append(('an empty universe fails instead of passing by vacuity',
+                      change_test.run(db, quiet), 1))
+        return cases
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
 
 
 def main():

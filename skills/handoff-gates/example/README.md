@@ -29,6 +29,27 @@ export HANDOFF_GATES_REGISTRY=example/defect_registry.md
 | `python example/gate.py CARD-102 --stage 2` | **1**. Stage 2 has delivered nothing yet: the dictionary, the plan and the model declaration are missing |
 | `python example/gate.py CARD-103 --stage 3 --intake` | **1**. The folder does not exist, the chain is not read and the stage 2 contract is nowhere |
 
+## A test written for one change
+
+`change_test.py` is the read-only test a stage ships with a rule change, on a fictitious fixture:
+reason code `R20` moves from `billing` to `account`, and `R99` has no destination yet (2 rows, the
+rule owner has not decided).
+
+```bash
+python example/change_test.py --seed tickets.db   # writes the fixture
+python example/change_test.py tickets.db          # exit 0
+```
+
+| Scenario | Must return |
+|---|---|
+| the intact fixture | **0**. `OK` for the universe and the two cases, `SKIPPED` for `R50` (optional, not in the data yet), `PENDING` for the 2 known `R99` rows, both references declared, the impact table, `TEST PASSED` |
+| `python example/change_test.py nope.db` | **2**. `ABORTED: not found or empty: ['nope.db']`, before anything is read |
+| one more `R99` row inserted | **1**. The exception was declared as 2 and measures 3: `FAILED`, `TEST FAILED (1)` |
+| `delete from ticket` | **1**. Only the universe assertion runs and fails. Without it, "no other code without a destination" would pass with 0 of 0 |
+
+And the check on the check: change `'R20': 'account'` to `'billing'` in `MAPPING` and case 1 must
+turn `FAILED`. The four scenarios run inside `python selftest.py`.
+
 ## What each piece of the example demonstrates
 
 | Piece | What it is there to show |
