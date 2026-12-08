@@ -18,6 +18,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from core import plan                            # noqa: E402
 from core.gate import Gate                       # noqa: E402
 from example.chain import CONTRACT               # noqa: E402
 from example import field_contract, query_header  # noqa: E402
@@ -34,6 +35,8 @@ def build(root, registry=None):
              lambda folder, stage, chain: query_header.check_folder(folder, stage)),
             ('do the fields pending extraction carry proof?',
              lambda folder, stage, chain: field_contract.check_folder(folder) if stage == 1 else 0),
+            ('hypotheses within budget, plan approved before code?',
+             lambda folder, stage, chain: plan.check_folder(folder, closing=True) if stage == 2 else 0),
         ],
     }
     return Gate(CONTRACT, root, registry_file=registry, extras=extras)

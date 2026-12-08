@@ -4,7 +4,7 @@
 > **Chain:** CARD-101 (analysis) -> **CARD-102 (extraction/model)** ->
 > CARD-103 (validation) -> CARD-104 (visualization)
 > **Received:** CARD-101/indicators.md, CARD-101/fields_and_sources.md, CARD-101/queries
-> **Delivering:** the data dictionary, the implementation plan and the model declaration
+> **Delivering:** the data dictionary, the implementation plan, the hypothesis log and the model declaration
 
 The `Chain:` block above is **broken across two lines on purpose**: it is the parser's known-bad
 case. A parser that stopped at the first line break would return the chain without its tail, and the

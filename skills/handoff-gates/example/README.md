@@ -26,7 +26,7 @@ export HANDOFF_GATES_REGISTRY=example/defect_registry.md
 |---|---|
 | `python example/gate.py CARD-101 --stage 1` | **0**. Stage 1 delivered its five artifacts, the defect registry has nothing `open` sourced at stage 1, both queries have a valid header, every field pending extraction carries proof, and stage 2 could take in |
 | `python example/gate.py CARD-102 --stage 2 --intake` | **0**. Stage 1 delivered **and declared its close**, and the four contracts stage 2 consumes are in the folder of whoever writes them |
-| `python example/gate.py CARD-102 --stage 2` | **1**. Stage 2 has delivered nothing yet: the dictionary, the plan and the model declaration are missing |
+| `python example/gate.py CARD-102 --stage 2` | **1**. Stage 2 has delivered nothing yet: the dictionary, the plan, the hypothesis log and the model declaration are missing, and there is no approved plan |
 | `python example/gate.py CARD-103 --stage 3 --intake` | **1**. The folder does not exist, the chain is not read and the stage 2 contract is nowhere |
 
 ## A test written for one change
@@ -49,6 +49,31 @@ python example/change_test.py tickets.db          # exit 0
 
 And the check on the check: change `'R20': 'account'` to `'billing'` in `MAPPING` and case 1 must
 turn `FAILED`. The four scenarios run inside `python selftest.py`.
+
+## A stage that plans before it codes
+
+`plan_stage.py` is a planning stage on a fictitious fixture: the requester's sheet says the average
+handling time is 12.4 minutes. The log tries `mean over all tickets` (13.9), fixes a time zone error
+inside the same rule (13.6, a `fix`, so it does not spend the budget), then tries `mean over closed
+tickets only` (12.4, a match). The plan tables the request in the requester's numbering (1.1, 1.2,
+2.0), puts the baseline first, measures the validation cost and carries the approval line.
+
+```bash
+python example/plan_stage.py --seed card   # writes the fixture
+python example/plan_stage.py card          # exit 0
+python core/plan.py card --stop            # the stop report, when the budget runs out with no match
+```
+
+| Scenario | Must return |
+|---|---|
+| the intact fixture | **0**. Two rules of a budget of 3, the second matches, the plan is approved and the code sits next to it |
+| two more distinct rules appended (4 in all) | **1**. `H3`: the agent did not stop at rule 3, even though the fourth matched |
+| the same log with `HANDOFF_GATES_MAX_HYPOTHESES=5` | **0**. The budget is per user |
+| `HANDOFF_GATES_MAX_HYPOTHESES=zero` | **2**. `ABORTED`, naming the variable; never a silent fall back to 3 |
+| three rules, none within the tolerance, no `stop_report.md` | **1**. `H4`: stop and hand the table back. After `--stop` the check during the stage is green, and the close stays red (`H5`) until the requester answers |
+| the approval line removed, the code still there | **1**. `A1`: code before the plan was approved |
+
+The six scenarios run inside `python selftest.py`.
 
 ## What each piece of the example demonstrates
 

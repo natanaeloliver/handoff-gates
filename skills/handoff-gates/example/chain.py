@@ -52,7 +52,18 @@ ARTIFACTS = [
         sections=['query mapping', 'field mapping', 'flag']),
     Artifact(
         'Plan', 'implementation_plan.md', writes=[2], consumes=[3],
-        if_missing='the structure is born without the analyst\'s agreement on aggregate vs closed indicator'),
+        if_missing='the structure is born without the analyst\'s agreement on aggregate vs closed indicator',
+        # What is inside the requested items, the tests and the cost is read by core/plan.py; the
+        # approval line is the one a human writes, and code without it fails the close.
+        sections=['requested items', 'rules', 'tables and columns', 'downstream', 'tests',
+                  'validation cost']),
+    Artifact(
+        'Hypothesis', 'hypotheses.md', writes=[2], consumes=[3],
+        if_missing='the rule that lands on the reference first gets implemented, and nobody knows how '
+                   'many were tried',
+        # A fixed-shape record: core/plan.py measures it by its rows, so the byte floor would be a
+        # false positive on a log with one attempt.
+        min_bytes=1),
     Artifact(
         'Model', 'gate.json', writes=[2], consumes=[3],
         if_missing='validation becomes the stage that repairs structure'),

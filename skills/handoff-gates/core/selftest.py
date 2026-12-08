@@ -26,7 +26,7 @@ from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core import assertions, close, gate, gate_folder, registry          # noqa: E402
+from core import assertions, close, gate, gate_folder, plan, registry    # noqa: E402
 from core.contract import Artifact, Contract                             # noqa: E402
 
 
@@ -618,6 +618,252 @@ def _a13():
     pairs = _check().impact([('billing', 'account', 45.0), ('billing', 'account', 15.0),
                              ('other', None, 5.0)])
     return 0 if pairs == {('billing', 'account'): (2, 60.0), ('other', None): (1, 5.0)} else 1
+
+
+# ------------------------------------------------------------------ the planning stage: N
+
+def _n(environ, env_text=None):
+    def body(base):
+        env = os.path.join(base, '.env')
+        if env_text is not None:
+            write(env, env_text)
+        return plan.max_hypotheses(environ, env)
+    return _with_folder(body)
+
+
+@case('(-) with no variable and no .env, N is 3', 0)
+def _n1():
+    return 0 if _n({}) == 3 else 1
+
+
+@case('(-) HANDOFF_GATES_MAX_HYPOTHESES=5 in the environment sets N to 5', 0)
+def _n2():
+    return 0 if _n({plan.VARIABLE: '5'}) == 5 else 1
+
+
+@case('(-) N can come from .env, and the environment wins over it', 0)
+def _n3():
+    env = f'# budget\nexport {plan.VARIABLE}="4"\n'
+    return 0 if _n({}, env) == 4 and _n({plan.VARIABLE: '6'}, env) == 6 else 1
+
+
+@case('an invalid N fails naming the variable, never falling back to 3', 1)
+def _n4():
+    raised = 0
+    for raw in ('abc', '0', '-1', '2.5', ''):
+        try:
+            _n({plan.VARIABLE: raw})
+        except ValueError as e:
+            raised += plan.VARIABLE in str(e)
+    return 1 if raised == 5 else 0
+
+
+@case('an invalid N in .env fails too, naming the file', 1)
+def _n5():
+    try:
+        _n({}, f'{plan.VARIABLE}=three\n')
+    except ValueError as e:
+        return 1 if '.env' in str(e) else 0
+    return 0
+
+
+# ------------------------------------------------------------------ the planning stage: hypotheses
+
+PLAN_OK = """# Plan
+
+> **Plan approved:** 2026-11-20 by the requester
+
+## Requested items
+
+| Item | Measured | Source | Proposed fix |
+|---|---|---|---|
+| 1.1 | 13.9 against 12.4 in the sheet | ticket table | closed tickets only |
+| 2.0 | 3 tickets above the weeks | week boundary | assign by close date |
+
+## Tests
+
+1. baseline: a closed month against the reference, tolerance 0.05
+2. the grain is unique
+
+## Validation cost
+
+2 queries, 1.3 GB scanned, 4 minutes
+"""
+
+ALL, CLOSED, MEDIAN, P90 = 'mean all', 'mean closed', 'median', 'p90'
+
+
+def _log(rows, extra=''):
+    table = '\n'.join(f'| {i} | {rule} | {kind} | {got} | 12.40 |'
+                      for i, (rule, kind, got) in enumerate(rows, 1))
+    return ('# Hypotheses\n\nTolerance: 0.05\n\n| # | Rule | Kind | Obtained | Reference |\n'
+            '|---|---|---|---|---|\n' + table + '\n' + extra)
+
+
+def _stage(rows, n=3, closing=False, plan_text=None, code=False, files=(), extra=''):
+    """Exit of plan.check_folder over a folder written for the case."""
+    def body(base):
+        write(os.path.join(base, plan.LOG), _log(rows, extra))
+        if plan_text is not None:
+            write(os.path.join(base, plan.PLAN), plan_text)
+        if code:
+            write(os.path.join(base, 'code', 'model.sql'), 'select 1\n')
+        for rel, text in files:
+            write(os.path.join(base, rel), text)
+        return plan.check_folder(base, n, closing, out=lambda *a: None)
+    return _with_folder(body)
+
+
+THREE_MISSES = [(ALL, 'rule', '13.90'), (CLOSED, 'rule', '12.90'), (MEDIAN, 'rule', '11.80')]
+
+
+@case('an attempt that does not say `rule` or `fix` is reported', 1)
+def _h1():
+    return _stage([(ALL, 'rule', '13.90'), (CLOSED, 'retry', '12.40')])
+
+
+@case('(-) fixes inside a rule already tried do not spend the budget', 0)
+def _h2():
+    return _stage([(ALL, 'rule', '13.90'), (ALL, 'fix', '13.60'), (CLOSED, 'rule', '12.70'),
+                   (CLOSED, 'fix', '12.60'), (MEDIAN, 'rule', '12.40')])
+
+
+@case('a `fix` of a rule not tried before is a logic change, and is reported', 1)
+def _h3():
+    return _stage([(ALL, 'rule', '13.90'), (CLOSED, 'fix', '12.40')])
+
+
+@case('a fourth rule with N=3 is reported, even when it matches', 1)
+def _h4():
+    return _stage(THREE_MISSES + [(P90, 'rule', '12.40')])
+
+
+@case('(-) the same four rules pass with N=5', 0)
+def _h5():
+    return _stage(THREE_MISSES + [(P90, 'rule', '12.40')], n=5)
+
+
+@case('N rules, none matched and no stop report: the agent did not stop', 1)
+def _h6():
+    return _stage(THREE_MISSES)
+
+
+@case('(-) N rules, none matched, stop report written by --stop: stopped correctly', 0)
+def _h7():
+    def body(base):
+        write(os.path.join(base, plan.LOG), _log(THREE_MISSES))
+        quiet = lambda *a: None                       # noqa: E731
+        plan.write_stop(base, 3, quiet)
+        report = open(os.path.join(base, plan.STOP), encoding='utf-8').read()
+        ok = '| median | 11.80 | 12.40 | -0.60 |' in report
+        return plan.check_folder(base, 3, out=quiet) if ok else 1
+    return _with_folder(body)
+
+
+@case('a stop report that does not cover every rule tried is reported', 1)
+def _h8():
+    return _stage(THREE_MISSES, files=[(plan.STOP, '| mean all | 13.90 | 12.40 | +1.50 |\n')])
+
+
+@case('(-) the requester\'s answer opens a new budget', 0)
+def _h9():
+    answer = ('\n**Requester answered:** 2026-11-21 count reopened tickets once\n\n'
+              '| 4 | p90 | rule | 12.40 | 12.40 |\n')
+    return _stage(THREE_MISSES, extra=answer)
+
+
+@case('`Requester answered:` with no answer is reported', 1)
+def _h10():
+    return _stage(THREE_MISSES, extra='\n**Requester answered:** 2026-11-21\n\n'
+                                      '| 4 | p90 | rule | 12.40 | 12.40 |\n')
+
+
+@case('a log with no attempt and no declared absence of reference fails', 1)
+def _h11():
+    return _stage([])
+
+
+@case('(-) `no reference: <reason>` is a deliverable', 0)
+def _h12():
+    return _stage([], extra='\nno reference: the indicator is new, nobody computes it today\n')
+
+
+@case('at close, a round still searching fails the stage', 1)
+def _h13():
+    return _stage([(ALL, 'rule', '13.90')], closing=True, plan_text=PLAN_OK, code=True)
+
+
+@case('--stop refuses when a rule matched: there is nothing to stop', 1)
+def _h14():
+    def body(base):
+        write(os.path.join(base, plan.LOG), _log([(ALL, 'rule', '12.40')]))
+        return plan.write_stop(base, 3, lambda *a: None)
+    return _with_folder(body)
+
+
+# ------------------------------------------------------------------ the planning stage: plan and code
+
+UNAPPROVED = PLAN_OK.replace('> **Plan approved:** 2026-11-20 by the requester', '')
+MATCHED = [(ALL, 'rule', '12.40')]
+
+
+@case('code next to a plan nobody approved fails', 1)
+def _g1():
+    return _stage(MATCHED, plan_text=UNAPPROVED, code=True)
+
+
+@case('(-) a plan waiting for approval, with no code yet, passes', 0)
+def _g2():
+    return _stage(MATCHED, plan_text=UNAPPROVED)
+
+
+@case('(-) approved plan, code and a matched rule close green', 0)
+def _g3():
+    return _stage(MATCHED, closing=True, plan_text=PLAN_OK, code=True)
+
+
+@case('an approval line inside a code block does not approve', 1)
+def _g4():
+    return _stage(MATCHED, plan_text=UNAPPROVED + '\n```\n> **Plan approved:** 2026-11-20 by x\n```\n',
+                  code=True)
+
+
+@case('requested items in a numbering of its own (1, 2) are reported', 1)
+def _g5():
+    return _stage(MATCHED, plan_text=PLAN_OK.replace('| 1.1 |', '| 1 |').replace('| 2.0 |', '| 2 |'))
+
+
+@case('a requested item with no source is reported', 1)
+def _g6():
+    return _stage(MATCHED, plan_text=PLAN_OK.replace('| ticket table |', '| - |'))
+
+
+@case('tests that do not start with the baseline are reported', 1)
+def _g7():
+    text = PLAN_OK.replace('1. baseline: a closed month against the reference, tolerance 0.05\n', '')
+    return _stage(MATCHED, plan_text=text)
+
+
+@case('a validation cost with no number is reported', 1)
+def _g8():
+    return _stage(MATCHED, plan_text=PLAN_OK.replace('2 queries, 1.3 GB scanned, 4 minutes',
+                                                     'cheap'))
+
+
+@case('a reply to the requester before the implementation fails', 1)
+def _g9():
+    return _stage(MATCHED, plan_text=UNAPPROVED, files=[(plan.REPLY, 'Done, the numbers match.\n')])
+
+
+@case('(-) a question that blocks a phase goes out at once', 0)
+def _g10():
+    reply = 'Blocking question (phase: plan): are reopened tickets counted once or twice?\n'
+    return _stage(MATCHED, plan_text=UNAPPROVED, files=[(plan.REPLY, reply)])
+
+
+@case('(-) the reply after the implementation passes', 0)
+def _g11():
+    return _stage(MATCHED, plan_text=PLAN_OK, code=True, files=[(plan.REPLY, 'Done.\n')])
 
 
 # ------------------------------------------------------------------ the closing loop

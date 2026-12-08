@@ -17,11 +17,11 @@ tick. A command that exits 1 cannot be ticked.
 
 | Layer | Who writes it | What it is |
 |---|---|---|
-| `core/` | **copied, never authored** | contract, gate, folder checks, defect registry, session close, assertions for one change |
+| `core/` | **copied, never authored** | contract, gate, folder checks, defect registry, session close, assertions for one change, the planning stage |
 | the domain | you, from the interview | the chain (`chain.py`), the gate wiring (`gate.py`), the validators |
 | the registry | starts empty | one row per boundary defect, each with a measured number |
 
-The core is generic and already tested (`python core/selftest.py`, 79 cases, 29 negative controls).
+The core is generic and already tested (`python core/selftest.py`, 109 cases, 41 negative controls).
 Do not rewrite it, do not "improve" it, do not translate it. Copy it. Everything specific to the
 user's flow lives in the domain layer, which is small.
 
@@ -163,6 +163,50 @@ have an empty universe, and a value that is recomputed on every load with no his
 fixed baseline: test its shape and date the published number instead. An exact-number exception does
 not fit a count that moves by nature; use a monitor with a ceiling there.
 
+### A stage that plans before it codes
+
+When a stage has to reproduce a number the requester already has (a sheet, a report, a figure quoted
+in the meeting), it runs on a budget of hypotheses and gets its plan approved before any code, built on
+`core/plan.py` (`example/plan_stage.py` is the worked case). Declare `implementation_plan.md` and
+`hypotheses.md` in the chain under the stage that writes them, and wire `plan.check_folder(folder,
+closing=True)` into the `close` extras of that stage, as `example/gate.py` does for stage 2. During the
+stage, `python core/plan.py <card folder>` is the stop condition: wire it where it runs without anyone
+remembering it (a pre-commit hook, the session close). The rules, in order:
+
+1. **read the whole request, not a summary of it written by someone else, and table it item by
+   item.** The `Requested items` table of the plan follows the requester's own numbering with the
+   section as prefix (`1.1`, `2.0`), never a numbering of its own, so the requester can check item by
+   item. Every row carries what was measured, where that number came from and the proposed fix
+   (`A2`);
+2. **at most N business rules against the reference.** Every attempt is a row of `hypotheses.md`,
+   `| # | Rule | Kind | Obtained | Reference |`, under a declared `Tolerance:` (exact when absent).
+   `Kind` is `rule` for a new or changed logic and `fix` for a programming error inside a rule already
+   tried: a fix does not spend the budget, a change of logic does. An attempt that says neither fails
+   (`H1`), and so does a `fix` of a rule not tried before it (`H2`), because that is how a change of
+   logic gets spent without being counted. A rule past N fails even when it matches (`H3`): landing on
+   the number at the fifth rule is fitting, not reproducing. After N rules with no match the agent
+   stops and runs `python core/plan.py <card folder> --stop`, which writes `stop_report.md` from the
+   log (rule, number obtained, reference, difference); with no report, or one that misses a rule tried,
+   the check fails (`H4`). The report goes to the requester at once, and their answer goes into the log
+   as `**Requester answered:** <date> <answer>`, which opens a new budget (an answer line with no
+   answer is `H6`). With no reference at all, the log says `no reference: <reason>` instead;
+3. **a written plan, approved before any code.** `implementation_plan.md` declares the rules, the
+   tables and columns, who reads them downstream, the tests with the value baseline first (`A3`) and
+   the measured cost of the validation (`A4`). It carries `**Plan approved:** <date> by <name>`, written
+   by the person who approved it, never by the agent and never by the gate. Code next to a plan with no
+   approval fails (`A1`), and so does the close with no approval, or with a last round that did not
+   match the reference (`H5`). The check sees that code exists, not when it was written: it does not
+   prove the order, it prevents code standing next to a plan nobody approved;
+4. **the return to the requester goes out after the implementation.** A `reply.md` before the plan is
+   approved and the code exists fails (`A5`), unless it is a question that blocks a phase,
+   `Blocking question (phase: <phase>): ...`, which goes out the moment it blocks.
+
+N is set per user by `HANDOFF_GATES_MAX_HYPOTHESES`, default 3. The environment wins; otherwise the
+value is read from a `.env` file in the directory the command runs from, normally the project root
+(`HANDOFF_GATES_MAX_HYPOTHESES=5`; a standard library parser, no dependency). A value that is not a
+whole number of at least 1 aborts with exit 2, naming the variable and where it came from. It never
+falls back to 3 in silence: a budget nobody knows was ignored is no budget.
+
 ## Step 5. Every check ships with two cases
 
 A new check enters with a **known-bad** case (the real defect that made it exist) and a **negative
@@ -209,7 +253,7 @@ knows is wired.
 - do not let the gate write a green verdict the work has not earned. The close declaration is
   **written by the command**, only when everything is green. While it was a manual line, a stage
   could be declared finished without any gate having run;
-- do not build a checking layer bigger than the flow it checks. The core is ~1,200 lines and the
+- do not build a checking layer bigger than the flow it checks. The core is ~1,550 lines and the
   domain layer of the reference chain is under 500. If your domain layer is larger than that, you are
   probably encoding preferences instead of measured defects;
 - do not translate or restructure the core to match the user's house style. It is the one part that

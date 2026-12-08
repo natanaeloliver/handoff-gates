@@ -56,6 +56,7 @@ def example_end_to_end():
     cases.append(('(-) the stage 3 intake fails: stage 2 has not delivered yet', code, 1))
 
     cases += change_test_cases()
+    cases += plan_stage_cases()
 
     failures = []
     for name, got, expected in cases:
@@ -85,6 +86,47 @@ def change_test_cases():
                       change_test.run(db, quiet), 1))
         return cases
     finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def plan_stage_cases():
+    """The planning stage of example/plan_stage.py: budget, stop, approval and N from the environment."""
+    from core import plan
+    from example import plan_stage
+    base = tempfile.mkdtemp(prefix='hg_plan_')
+    card = os.path.join(base, 'card')
+    quiet = lambda *a, **k: None                      # noqa: E731
+    four = plan_stage.ROWS + [('4', 'median over closed tickets', 'rule', '11.80', '12.40', ''),
+                              ('5', 'p90 over closed tickets', 'rule', '12.40', '12.40', '')]
+    misses = [('1', 'mean over all tickets', 'rule', '13.90', '12.40', ''),
+              ('2', 'mean over closed tickets', 'rule', '12.90', '12.40', ''),
+              ('3', 'median over closed tickets', 'rule', '11.80', '12.40', '')]
+    saved = os.environ.pop(plan.VARIABLE, None)
+    try:
+        plan_stage.seed(card)
+        cases = [('(-) the planning stage closes green on the intact fixture',
+                  plan_stage.run(card, quiet, 3), 0)]
+        plan_stage.seed(card, four)
+        cases.append(('a fourth business rule past the budget of 3 fails', plan_stage.run(card, quiet, 3), 1))
+        os.environ[plan.VARIABLE] = '5'
+        cases.append(('(-) the same log passes with HANDOFF_GATES_MAX_HYPOTHESES=5',
+                      plan_stage.run(card, quiet), 0))
+        os.environ[plan.VARIABLE] = 'zero'
+        cases.append(('an invalid HANDOFF_GATES_MAX_HYPOTHESES aborts with exit 2',
+                      plan_stage.run(card, quiet), 2))
+        del os.environ[plan.VARIABLE]
+        plan_stage.seed(card, misses)
+        cases.append(('three rules with no match and no stop report fail', plan_stage.run(card, quiet, 3), 1))
+        plan.write_stop(card, 3, quiet)
+        cases.append(('(-) after --stop the stage is stopped correctly (check during the stage)',
+                      plan.check_folder(card, 3, out=quiet), 0))
+        plan_stage.seed(card, approved=False)
+        cases.append(('code written before the plan is approved fails', plan_stage.run(card, quiet, 3), 1))
+        return cases
+    finally:
+        os.environ.pop(plan.VARIABLE, None)
+        if saved is not None:
+            os.environ[plan.VARIABLE] = saved
         shutil.rmtree(base, ignore_errors=True)
 
 

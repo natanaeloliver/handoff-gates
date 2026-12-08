@@ -40,8 +40,8 @@ Only Python, no dependencies:
 
 ```bash
 cd skills/handoff-gates
-python selftest.py            # core + patterns + diagram + the example chain: 169 cases
-python core/selftest.py       # the core alone: 79 cases, 29 negative controls
+python selftest.py            # core + patterns + diagram + the example chain: 206 cases
+python core/selftest.py       # the core alone: 109 cases, 41 negative controls
 python patterns/selftest.py   # the result-measurement patterns: 59 cases, 24 negative controls
 python diagram/selftest.py    # the process diagram validator: 23 cases, 7 negative controls
 python example/chain.py --table   # the contract table, generated
@@ -53,6 +53,16 @@ modelling errors (the PNG step needs a Chromium-based browser already installed)
 ```bash
 python example/chain.py --diagram chain-v1.json
 python diagram/bpmn.py chain-v1.json [--png]
+```
+
+A stage that has to reproduce a number the requester already has can run on a budget of hypotheses,
+with its plan approved before any code (`core/plan.py`, rules in `SKILL.md`). The budget is per user:
+`HANDOFF_GATES_MAX_HYPOTHESES`, from the environment or from a `.env` file at the project root, default
+3. An invalid value aborts with exit 2 instead of falling back to the default.
+
+```bash
+python core/plan.py <card folder>          # exit 1 past the budget, with no stop report, or with code before approval
+python core/plan.py <card folder> --stop   # writes stop_report.md from the hypothesis log
 ```
 
 And the boundary command itself, against the example chain:
